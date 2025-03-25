@@ -19,8 +19,7 @@ conda activate MODT
 
 ## Training: PDiT
 
-We provide a training script for PDiT in [`train_PDiT.py`](train_PDiT.py). The structure of the datasets can be found [datasets](datasets). 
-To launch PDiT training with `1` GPU on the Industry and LFM dataset respectively:
+We provide a training script for PDiT in [`train_PDiT.py`](train_PDiT.py). 
 
 ```bash
 python train_PDiT.py --config ./configs/PDiT/train.yaml
