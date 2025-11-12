@@ -8,7 +8,7 @@ from models.trajectory_gpt2 import GPT2Model
 
 class MultiobjectiveDecisionTransformer(TrajectoryModel):
     """
-    This model uses GPT to model (Return_1, state_1, action_1, Return_2, state_2, ...)
+    This model uses GPT to model (state_1, Return_11, ..., Return_1m, action_1, state_2, Return_21, ..., Return_2m, ...)
 
 
     """
