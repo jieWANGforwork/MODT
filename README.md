@@ -145,13 +145,12 @@ The evaluation includes:
 ## 📝 Citation
 
 ```bibtex
-@article{modt4r2024,
+@article{wang2025beyond,
   title={Beyond Accuracy: Decision Transformers for Reward-Driven Multi-Objective Recommendations},
-  author={[Authors]},
+  author={Wang, Jie and Karatzoglou, Alexandros and Arapakis, Ioannis and Jose, Joemon M and Ge, Xuri},
   journal={IEEE Transactions on Knowledge and Data Engineering},
-  year={2024},
-  publisher={IEEE},
-  doi={10.1109/TKDE.2024.11072516}
+  year={2025},
+  publisher={IEEE}
 }
 ```
 
