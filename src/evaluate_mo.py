@@ -8,7 +8,7 @@ import numpy as np
 
 
 def evaluate_m3(model, args, val_or_test, state_size, item_num, device, div_rl_embedding,
-                eval_sessions=None, embds_sim = None, avg_sim = None):
+                eval_sessions=None, embds_sim = None, avg_sim = None, epsilon=0.2):
     """
     Multi-objective evaluation function (Accuracy + Novelty + Diversity)
     
@@ -23,14 +23,13 @@ def evaluate_m3(model, args, val_or_test, state_size, item_num, device, div_rl_e
         eval_sessions: Pre-loaded evaluation sessions
         embds_sim: Item similarity matrix for diversity calculation
         avg_sim: Average similarity value
+        epsilon: Novelty threshold for determining if predicted item is novel (default: 0.2)
         
     Returns:
         val_acc: Validation accuracy score
     """
     start_time = time.time()
     topk = [5, 10, 20]
-    reward_click = args.r_click
-    reward_buy = args.r_buy
     if val_or_test == "val":
         eval_sessions = pd.read_pickle(args.data_path + 'sampled_val.df').head(12000)
         print(len(eval_sessions))
@@ -50,8 +49,7 @@ def evaluate_m3(model, args, val_or_test, state_size, item_num, device, div_rl_e
     all_top_20 = []
     model.eval()
     while evaluated < len(eval_ids):
-        states, len_states, logged_actions, actions, rewards, acc_rewards, nov_rewards = [], [], [], [], [], [], []
-        div_rewards = []
+        states, len_states, logged_actions, actions, acc_rewards, nov_rewards, div_rewards = [], [], [], [], [], [], []
         for i in range(batch):
             if evaluated == len(eval_ids):
                 break
@@ -69,8 +67,8 @@ def evaluate_m3(model, args, val_or_test, state_size, item_num, device, div_rl_e
                 len_states.append(state_size if len(state) >= state_size else 1 if len(state) == 0 else len(state))
                 
                 nov_state_pos = np.in1d(state, less_popular_items).astype(int).tolist()
-                avg_nov = sum(nov_state_pos) / (1 if len(state) == 0 else len(state))
-                if avg_nov > 0.2:
+                avg_nov = sum(nov_state_pos) / (1 if len(state) == 1 else len(state)-1)
+                if avg_nov > epsilon:
                     nov_r = 1
                 else:
                     nov_r = 0
@@ -85,7 +83,7 @@ def evaluate_m3(model, args, val_or_test, state_size, item_num, device, div_rl_e
                 sa = []
                 saa = []
                 if len(items) in [0,1]:
-                    saa = [avg_sim, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+                    saa = [1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
                 else:
                     for j in range(1, len(items)):
                         sj = items_sim.take([k for k in range(j + 1)], 0).take([k for k in range(j + 1)], 1).sum() - j - 1
@@ -103,14 +101,11 @@ def evaluate_m3(model, args, val_or_test, state_size, item_num, device, div_rl_e
                 state = pad_history(state, state_size, item_num)
                 states.append(state)
                 action = row['item_id']
-                is_buy = row['is_buy']
-                reward = reward_buy if is_buy == 1 else reward_click
                 total_clicks += 1.0
                 actions.append(action)
                 ss = state[1:]
                 ss.append(item_num)
                 logged_actions.append(ss)
-                rewards.append(reward)
                 history.append(row['item_id'])
             evaluated += 1
         states = torch.stack([torch.from_numpy(np.array(i, dtype=np.long)) for i in states]).long()
@@ -131,7 +126,7 @@ def evaluate_m3(model, args, val_or_test, state_size, item_num, device, div_rl_e
                                    div_rewards.to(device).float())
         sorted_list = np.argsort(preds.tolist())
         actions = np.array(actions)
-        calculate_hr_ng(sorted_list, topk, actions, rewards, hit_clicks, ndcg_clicks)
+        calculate_hr_ng(sorted_list, topk, actions, hit_clicks, ndcg_clicks)
 
         top_20 = sorted_list[:, -20:].tolist()
         all_top_20 += top_20

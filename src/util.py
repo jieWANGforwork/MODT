@@ -293,7 +293,7 @@ def get_one_hot_item_sess(data_path):
     return item_sess_one_hot
 
 
-def calculate_hr_ng(sorted_list, topk, true_items, rewards, hit_click, ndcg_click):
+def calculate_hr_ng(sorted_list, topk, true_items, hit_click, ndcg_click):
     """
     Calculate Hit Rate and NDCG metrics.
     
@@ -301,7 +301,6 @@ def calculate_hr_ng(sorted_list, topk, true_items, rewards, hit_click, ndcg_clic
         sorted_list: Sorted prediction list
         topk: List of top-k values to evaluate
         true_items: Ground truth items
-        rewards: Reward values for each item
         hit_click: Hit rate counter (modified in-place)
         ndcg_click: NDCG counter (modified in-place)
     """
