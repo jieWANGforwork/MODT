@@ -52,6 +52,8 @@ if __name__ == '__main__':
                         help='End evaluation at step (multiplied by eval_iter)')
     parser.add_argument('--avg_sim', type=float, default=0.228,
                         help='Average similarity threshold for diversity calculation')
+    parser.add_argument('--epsilon', type=float, default=0.2,
+                        help='Novelty threshold for determining if predicted item is novel')
     
     args = parser.parse_args()
     
@@ -103,7 +105,7 @@ if __name__ == '__main__':
             val_metrics = evaluate_m3(
                 model, args, 'test', state_size, item_num, device, 
                 args.div_emb_matrix, eval_sessions=eval_sessions,
-                embds_sim=embds_sim, avg_sim=args.avg_sim
+                embds_sim=embds_sim, avg_sim=args.avg_sim, epsilon=args.epsilon
             )
             
             print(f'Step {total_step} - Metrics: {val_metrics}')
