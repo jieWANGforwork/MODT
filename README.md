@@ -17,6 +17,25 @@ MODT4R implements a novel multi-objective decision transformer framework for seq
 
 ## 🚀 Quick Start
 
+
+## 🛠️ Environment Setup
+
+### Prerequisites
+
+- Python 3.8.5
+- CUDA 10+ (for GPU support)
+- Anaconda/Miniconda
+
+### Installation
+
+```bash
+# Create conda environment from yml file
+conda env create -f conda_env.yml
+conda activate decision-transformer-rec
+```
+
+---
+
 ### Training
 ```bash
 python MODT4R.py --dataset retail_rocket
@@ -51,23 +70,6 @@ MODT4R_public/
 
 ---
 
-## 🛠️ Environment Setup
-
-### Prerequisites
-
-- Python 3.8.5
-- CUDA 10+ (for GPU support)
-- Anaconda/Miniconda
-
-### Installation
-
-```bash
-# Create conda environment from yml file
-conda env create -f conda_env.yml
-conda activate decision-transformer-rec
-```
-
----
 
 ## 📊 Data Format
 
