@@ -101,7 +101,6 @@ class ReplayAlignment(unittest.TestCase):
         events = pd.DataFrame({"item_id": self.targets, "session_id": np.arange(len(self.targets)) // 3})
         events["timestamp"] = pd.date_range("2000-01-01", periods=len(events), freq="s",
                                             tz="UTC").astype(str)
-        events.to_pickle(self.folder / "sampled_val.df")
         np.save(self.folder / "less_items.npy", np.arange(self.pad // 2))
         embedding = self.root / "vectors.npy"
         np.save(embedding, np.eye(self.pad, dtype=np.float32))
@@ -109,12 +108,20 @@ class ReplayAlignment(unittest.TestCase):
                 "--batch_size", "4", "--inner_size", "16", "--device", "cpu"]
         with contextlib.redirect_stdout(io.StringIO()):
             train_main(MODT, args + ["--steps", "2", "--drop_after", "1", "--late_dropout", "0"])
-        with contextlib.redirect_stdout(io.StringIO()) as output:
-            evaluate_main(MODT, args + ["--split", "val", "--div_embeddings", str(embedding)])
-        result = json.loads(output.getvalue())
-        self.assertEqual(result["checkpoint"], "modt4r_2iter.pth")
-        self.assertEqual(len(result["metrics"]), 10)
-        self.assertTrue(np.isfinite(list(result["metrics"].values())).all())
+        expected = {
+            "HR@10", "NDCG@10", "HR@20", "NDCG@20",
+            "CVd@5", "CVn@5", "CVd@10", "CVn@10", "CVd@20", "CVn@20",
+        }
+        for split in ("val", "test"):
+            with self.subTest(split=split):
+                events.to_pickle(self.folder / f"sampled_{split}.df")
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    evaluate_main(MODT, args + ["--split", split, "--div_embeddings", str(embedding)])
+                result = json.loads(output.getvalue())
+                self.assertEqual(result["checkpoint"], "modt4r_2iter.pth")
+                self.assertEqual(result["split"], split)
+                self.assertEqual(set(result["metrics"]), expected)
+                self.assertTrue(np.isfinite(list(result["metrics"].values())).all())
 
     def test_detect_double_shift(self):
         wrong = self.nov.copy()

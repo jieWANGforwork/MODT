@@ -10,13 +10,10 @@ MODT4R implements a novel multi-objective decision transformer framework for seq
 
 ### Main Scripts
 
-- **Training**: `MODT4R.py` - Train the multi-objective decision transformer
-- **Evaluation**: `test_MODT4R.py` - Evaluate trained models on test data
+- [MODT4R.py](MODT4R.py) trains the model.
+- [test_MODT4R.py](test_MODT4R.py) evaluates a trained model on the validation or test split.
 
 ---
-
-## 🚀 Quick Start
-
 
 ## 🛠️ Environment Setup
 
@@ -29,116 +26,17 @@ MODT4R implements a novel multi-objective decision transformer framework for seq
 ### Installation
 
 ```bash
-# Create conda environment from yml file
 conda env create -f conda_env.yml
 conda activate decision-transformer-rec
 ```
 
 ---
 
-### Training
-```bash
-python MODT4R.py --dataset retail_rocket
-```
+## 📊 Evaluation Metrics
 
-### Evaluation
-```bash
-python test_MODT4R.py --dataset retail_rocket
-```
-
----
-
-## 📁 Repository Structure
-
-```
-MODT4R_public/
-├── models/                         # Model architectures
-│   ├── MoTrans.py                  # Multi-objective Decision Transformer (main model)
-│   ├── SASRecModules.py            # SASRec attention modules (User State Transformer)
-│   ├── trajectory_gpt2.py          # GPT-2 backbone for trajectory modeling
-│   └── model.py                    # Base model class
-│
-├── src/                             # Core utilities and functions
-│   ├── evaluate_mo.py              # Multi-objective evaluation functions
-│   └── util.py                     # Data processing and utility functions
-│
-├── MODT4R.py                       # 🎯 Main training script
-├── test_MODT4R.py                  # 🧪 Main evaluation script
-├── conda_env.yml                   # Conda environment configuration
-└── README.md                       # This file
-```
-
----
-
-
-## 📊 Data Format
-
-The data should contain the following fields:
-
-- `state`: User interaction history (sequence of items)
-- `rewards`: Reward signals (accuracy, novelty, diversity)
-- `len_state`: Length of the sequence
-- `action`: Next item to predict
-
----
-
-## 🚀 Training
-
-### Train MODT4R
-
-Use `MODT4R.py` for training the Multi-Objective Decision Transformer:
-
-```bash
-# Train on RetailRocket dataset
-python MODT4R.py \
-  --dataset retail_rocket \
-  --hidden_factor 64 \
-  --num_epochs 100 \
-  --batch_size 256 \
-  --lr 0.0001 \
-  --embed_dim 128 \
-  --n_layer 1 \
-  --n_head 1 \
-  --dropout 0.1 \
-  --data_path /path/to/data/ \
-  --models_path /path/to/save/models
-```
----
-
-## 🧪 Evaluation
-
-### Run Evaluation
-
-Use `test_MODT4R.py` to evaluate trained MODT4R models:
-
-```bash
-# Evaluate model on RetailRocket dataset
-python test_MODT4R.py \
-  --dataset retail_rocket \
-  --hidden_factor 64 \
-  --embed_dim 128 \
-  --n_layer 1 \
-  --n_head 1 \
-  --start_step 1 \
-  --end_step 2
-```
-
-```bash
-# Evaluate on RC15 dataset
-python test_MODT4R.py \
-  --dataset rc15 \
-  --hidden_factor 64 \
-  --embed_dim 128
-```
-
-### Evaluation Metrics
-
-The evaluation includes:
-
-- **Accuracy Metrics**: Hit Rate (HR@K), NDCG@K
-- **Diversity Metrics**: coverage
-- **Novelty Metrics**:  long-tail coverage
-
+- Hit rate (HR@K) and normalized discounted cumulative gain (NDCG@K)
+- Catalog coverage (CVd@K)
+- Long-tail item coverage (CVn@K)
 
 ---
 
