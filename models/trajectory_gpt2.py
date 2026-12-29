@@ -13,6 +13,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+# Adapted for MODT trajectories with caller-supplied positional embeddings.
+# Layer utilities are imported from transformers.pytorch_utils.
 """PyTorch OpenAI GPT-2 model."""
 
 import os
@@ -33,9 +35,9 @@ from transformers.file_utils import (
 from transformers.modeling_outputs import (
     BaseModelOutputWithPastAndCrossAttentions,
 )
-from transformers.modeling_utils import (
+from transformers.modeling_utils import PreTrainedModel
+from transformers.pytorch_utils import (
     Conv1D,
-    PreTrainedModel,
     find_pruneable_heads_and_indices,
     prune_conv1d_layer,
 )

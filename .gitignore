@@ -1,0 +1,29 @@
+# Local datasets and model output
+/data/*
+!/data/README.md
+/checkpoints/
+/runs/
+/outputs/
+*.npy
+*.npz
+*.pt
+*.pth
+*.safetensors
+*.pkl
+*.df
+*.csv
+*.jsonl
+*.log
+*.zip
+*.tar
+*.tar.gz
+*.bundle
+
+# Local environments and caches
+.env
+.env.*
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
