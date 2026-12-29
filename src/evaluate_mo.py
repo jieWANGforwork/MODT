@@ -4,11 +4,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
-import pandas as pd
 import torch
 from torch import Tensor
 
 from .diversity import initial_returns
+from .events import event_columns, histories, prefix_lengths
 from .settings import DATASETS, HISTORY_SIZE
 
 if TYPE_CHECKING:
@@ -46,23 +46,13 @@ def score_next(model: MODT, history: Tensor, returns: Tensor, *, dataset: str,
 def prefix_inputs(items, groups, tail, *, width=HISTORY_SIZE, acc_offset=0,
                   novelty="threshold", epsilon=0.2):
     """Build right-padded prefixes. Item at event i never enters prefix i."""
-    if not 1 <= width <= HISTORY_SIZE or not 0 <= epsilon <= 1:
-        raise ValueError("Invalid window width or novelty threshold")
-    if not len(items) or items.shape != groups.shape or items.ndim != 1:
-        raise ValueError("Expected parallel, nonempty vectors of items and sessions")
-    if items.dtype.kind not in "iu" or items.min() < 0 or items.max() >= len(tail):
-        raise ValueError("Invalid item ID in evaluation split")
-    starts = np.r_[True, groups[1:] != groups[:-1]]
-    if starts.sum() != len(np.unique(groups)):
-        raise ValueError("Each session must be contiguous and ordered by time")
+    if not 0 <= epsilon <= 1:
+        raise ValueError("Invalid novelty threshold")
+    length = prefix_lengths(items, groups, len(tail), width)
     index = np.arange(len(items))
-    start = np.maximum.accumulate(np.where(starts, index, 0))
-    length = np.minimum(index - start, width)
+    history = histories(items, index, length, width, len(tail))
     offset = np.arange(width)
     valid = offset < length[:, None]
-    at = index[:, None] - length[:, None] + offset
-    pad = len(tail)
-    history = np.r_[items.astype(np.int64), pad][np.where(valid, at, -1)]
     acc = (length[:, None] + acc_offset - offset) * valid
     # Observed actions are x2 through xp. The next action is unknown.
     flags = np.zeros_like(history)
@@ -110,19 +100,9 @@ def evaluate(model, events, tail, embeddings, *, dataset, batch_size, width=HIST
     """Use every event, including each session's initial empty prefix."""
     if len(tail) != model.item_num or len(tail) < 20:
         raise ValueError("The catalog must match the model and contain at least 20 items")
-    if batch_size < 1 or events["session_id"].isna().any():
-        raise ValueError("Invalid batch size or missing session ID")
-    y = events["item_id"].to_numpy()
-    sessions = events["session_id"].to_numpy()
-    if "timestamp" in events:
-        times = events["timestamp"]
-        if not pd.api.types.is_numeric_dtype(times):
-            times = pd.to_datetime(times, utc=True, errors="raise")
-        if times.isna().any():
-            raise ValueError("Missing event timestamp")
-        values = times.to_numpy()
-        if ((sessions[1:] == sessions[:-1]) & (values[1:] < values[:-1])).any():
-            raise ValueError("Evaluation events must be chronological within a session")
+    if batch_size < 1:
+        raise ValueError("Invalid batch size")
+    y, sessions = event_columns(events)
     h, r = prefix_inputs(y, sessions, tail, width=width, acc_offset=acc_offset,
                          novelty=novelty, epsilon=epsilon)
     embeddings = embeddings.to(model.item_embeddings.weight.device)

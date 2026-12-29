@@ -25,15 +25,26 @@ import torch
 
 from .dataset import DATA_ROOT, ReplayDataset
 from .evaluate_mo import evaluate
-from .settings import DATASETS
+from .events import LFMReplay
+from .settings import DATASETS, HISTORY_SIZE
 from .train import ReturnWeights, train, training_batches
 
 
 def _parser(description):
-    parser = argparse.ArgumentParser(description=description)
+    parser = argparse.ArgumentParser(description=description, epilog=(
+        "For lfm1w, place sampled_<split>.csv in --data_path with userId, itemId and "
+        "timestamp columns in chronological order per user. Use zero-based item IDs, "
+        "the same --item_num across splits, --tail_path and --div_embeddings. "
+        "The training split supplies all three returns. Prepared replay data can "
+        "also be used with --aligned_returns_dir during training."
+    ))
     parser.add_argument("--dataset", choices=DATASETS, default="retail_rocket")
-    parser.add_argument("--data_path", type=Path,
-                        help="Trusted folder with data_statis.df and the selected split")
+    parser.add_argument("--data_path", type=Path, help="Trusted folder with the selected split")
+    parser.add_argument("--item_num", type=int, help="LFM catalog size when data_statis.df is absent")
+    parser.add_argument("--tail_path", type=Path, help="Local long-tail IDs (.npy or trusted pickle)")
+    parser.add_argument("--div_embeddings", type=Path, help="Frozen item vectors (.npy or tensor)")
+    parser.add_argument("--trust_embedding_module", action="store_true",
+                        help="Allow unpickling a trusted legacy embedding module")
     parser.add_argument("--models_path", type=Path, help="Local checkpoint directory")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--batch_size", type=int, default=256)
@@ -49,9 +60,49 @@ def _paths(parser, args):
     if args.batch_size < 1 or args.eval_iter < 1:
         parser.error("batch_size and eval_iter must be positive")
     data = args.data_path or DATA_ROOT / args.dataset
+    if args.item_num is not None and (args.dataset != "lfm1w" or args.item_num < 1):
+        parser.error("--item_num requires lfm1w and a positive catalog size")
     if not (data / "data_statis.df").is_file():
-        parser.error("Provide --data_path with the local data_statis.df file")
+        if args.item_num is None or getattr(args, "aligned_returns_dir", None) is not None:
+            parser.error("Provide data_statis.df or use --item_num with LFM events")
     return data, args.models_path or Path("checkpoints") / args.dataset
+
+
+def _catalog(data, args):
+    path = data / "data_statis.df"
+    if not path.is_file():
+        return args.item_num, HISTORY_SIZE
+    stats = pd.read_pickle(path).iloc[0]
+    catalog = int(stats["item_num"])
+    if args.item_num is not None and args.item_num != catalog:
+        raise ValueError("--item_num disagrees with data_statis.df")
+    return catalog, int(stats["state_size"])
+
+
+def _events(data, dataset, split):
+    path = data / f"sampled_{split}.df"
+    if dataset == "lfm1w":
+        csv_path = path.with_suffix(".csv")
+        if csv_path.is_file() and path.is_file():
+            raise ValueError(f"Ambiguous split: provide only one of {path.name} and {csv_path.name}")
+        if not path.is_file():
+            columns = ["userId", "itemId", "timestamp"]
+            events = pd.read_csv(csv_path, usecols=columns)
+            return events.rename(columns={"userId": "session_id", "itemId": "item_id"})
+    return pd.read_pickle(path)
+
+
+def _resources(args, data, directory, catalog):
+    name = "less_popular_items.pkl" if args.dataset == "retail_rocket" else "less_items.npy"
+    tail = _tail_mask(args.tail_path or data / name, catalog)
+    path = directory / "gru_embedding.pt"
+    if args.dataset == "lfm1w" and (data / "vectors.npy").is_file():
+        path = data / "vectors.npy"
+    vectors = _read_embeddings(args.div_embeddings or path, args.trust_embedding_module)
+    # The original LFM GRU vocabulary appends three special tokens after the items.
+    if args.dataset == "lfm1w" and len(vectors) == catalog + 3:
+        vectors = vectors[:catalog]
+    return tail, vectors
 
 
 def _network(cls, args, item_num):
@@ -60,7 +111,7 @@ def _network(cls, args, item_num):
 
 
 def train_main(cls, argv=None):
-    parser = _parser("Train MODT4R using a local replay buffer and three return channels")
+    parser = _parser("Train MODT4R on replay data or indexed LFM sampled_train.csv events")
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--steps", type=int, help="Override epochs with an exact update budget")
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -82,8 +133,17 @@ def train_main(cls, argv=None):
         np.random.seed(args.seed)
         torch.manual_seed(args.seed)
 
-    samples = ReplayDataset(args.dataset, data_root=data,
-                            aligned_returns_dir=args.aligned_returns_dir)
+    if args.dataset == "lfm1w" and args.aligned_returns_dir is None:
+        catalog, width = _catalog(data, args)
+        events = _events(data, args.dataset, "train")
+        tail, vectors = _resources(args, data, directory, catalog)
+        samples = LFMReplay(events, tail, vectors, width)
+        del events, tail, vectors
+    else:
+        if args.tail_path or args.div_embeddings or args.trust_embedding_module or args.item_num:
+            parser.error("Replay training reads the prepared channels from disk")
+        samples = ReplayDataset(args.dataset, data_root=data,
+                                aligned_returns_dir=args.aligned_returns_dir)
     loader = training_batches(samples, dataset=args.dataset, shuffle=True, batch_size=args.batch_size)
     model = _network(cls, args, samples.item_num)
     steps = args.steps or args.epochs * len(loader)
@@ -167,31 +227,25 @@ def evaluate_main(cls, argv=None):
     parser.add_argument("--start_step", type=int, help="First checkpoint index")
     parser.add_argument("--end_step", type=int, help="Exclusive last checkpoint index")
     parser.add_argument("--split", choices=("val", "test"), default="test")
-    parser.add_argument("--tail_path", type=Path, help="Local long-tail IDs (.npy or trusted pickle)")
-    parser.add_argument("--div_embeddings", type=Path, help="Frozen item vectors (.npy or tensor)")
-    parser.add_argument("--trust_embedding_module", action="store_true",
-                        help="Allow unpickling a trusted legacy embedding module")
     parser.add_argument("--alpha", type=float, default=1.0, help="Weight of the UserTrans logits")
-    parser.add_argument("--div_scale", type=float, default=1.0)
-    parser.add_argument("--acc_offset", type=int, default=0)
+    parser.add_argument("--div_scale", "--lambda", type=float, default=1.0,
+                        help="Multiplier for the diversity return")
+    parser.add_argument("--acc_offset", "--h", type=int, default=0,
+                        help="Offset for each valid accuracy return")
     parser.add_argument("--novelty", choices=("max", "off", "threshold"), default="threshold")
     parser.add_argument("--epsilon", type=float, default=0.2)
     args = parser.parse_args(argv)
     data, directory = _paths(parser, args)
     paths = _checkpoints(parser, args, directory)
-    stats = pd.read_pickle(data / "data_statis.df").iloc[0]
-    catalog = int(stats["item_num"])
-    events = pd.read_pickle(data / f"sampled_{args.split}.df")
-    name = "less_popular_items.pkl" if args.dataset == "retail_rocket" else "less_items.npy"
-    tail = _tail_mask(args.tail_path or data / name, catalog)
-    embeddings = _read_embeddings(args.div_embeddings or directory / "gru_embedding.pt",
-                                  args.trust_embedding_module)
+    catalog, width = _catalog(data, args)
+    events = _events(data, args.dataset, args.split)
+    tail, embeddings = _resources(args, data, directory, catalog)
     model = _network(cls, args, catalog)
     for path in paths:
         state = _load_tensor_file(path)
         model.load_state_dict(state.get("model", state), strict=True)
         metrics = evaluate(model, events, tail, embeddings, dataset=args.dataset,
-                           batch_size=args.batch_size, width=int(stats["state_size"]),
+                           batch_size=args.batch_size, width=width,
                            alpha=args.alpha, acc_offset=args.acc_offset, div_scale=args.div_scale,
                            novelty=args.novelty, epsilon=args.epsilon)
         print(json.dumps({"checkpoint": path.name, "split": args.split, "metrics": metrics}))
